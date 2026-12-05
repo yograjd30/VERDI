@@ -721,22 +721,34 @@ export default function CalculatorPage() {
       const timeSinceLastSample =
         Date.now() - lastSampleTimeRef.current;
 
-      if (timeSinceLastSample >= 2000) {
-        const sampleSaved = await sendLocationSample(
+      if (timeSinceLastSample < 2000) {
+        await new Promise((resolve) =>
+          setTimeout(resolve, 2100 - timeSinceLastSample)
+        );
+      }
+
+      let sampleSaved = await sendLocationSample(
+        activeSessionId,
+        currentPosition,
+        true
+      );
+
+      if (
+        !sampleSaved &&
+        lastSampleErrorRef.current.toLowerCase().includes('please wait')
+      ) {
+        await new Promise((resolve) => setTimeout(resolve, 2100));
+        sampleSaved = await sendLocationSample(
           activeSessionId,
           currentPosition,
           true
         );
+      }
 
-        if (!sampleSaved) {
-          throw new Error(
-            lastSampleErrorRef.current ||
-              'Could not save the final GPS location. Please retry.'
-          );
-        }
-      } else {
+      if (!sampleSaved) {
         throw new Error(
-          'Please wait a few seconds for the next GPS update, then complete your trip.'
+          lastSampleErrorRef.current ||
+            'Could not save the final GPS location. Please retry.'
         );
       }
 
