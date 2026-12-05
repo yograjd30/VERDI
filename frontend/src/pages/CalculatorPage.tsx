@@ -89,6 +89,7 @@ export default function CalculatorPage() {
   const watchIdRef = useRef<number | null>(null);
   const lastSampleTimeRef = useRef<number>(0);
   const sendingSampleRef = useRef(false);
+  const lastSampleErrorRef = useRef<string>('');
 
   const queryClient = useQueryClient();
   const { addToast } = useToast();
@@ -488,25 +489,38 @@ export default function CalculatorPage() {
   ) => {
     const now = Date.now();
 
-    if (sendingSampleRef.current) return false;
+    if (sendingSampleRef.current && force) {
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+    }
+
+    if (sendingSampleRef.current) {
+      lastSampleErrorRef.current = 'GPS update is still processing. Please retry.';
+      return false;
+    }
 
     if (!force && now - lastSampleTimeRef.current < 5000) {
       return true;
     }
 
     sendingSampleRef.current = true;
+    lastSampleErrorRef.current = '';
+
+    const sampleTimestamp = Math.max(
+      Date.now(),
+      new Date(position.recordedAt).getTime(),
+      lastSampleTimeRef.current + 1
+    );
+    const recordedAt = new Date(sampleTimestamp).toISOString();
 
     try {
       await api.post(`/api/trips/${sessionId}/location`, {
         latitude: position.latitude,
         longitude: position.longitude,
         accuracy: position.accuracy,
-        recordedAt: position.recordedAt,
+        recordedAt,
       });
 
-      lastSampleTimeRef.current = new Date(
-        position.recordedAt
-      ).getTime();
+      lastSampleTimeRef.current = sampleTimestamp;
 
       setSamplesRecorded((previous) => previous + 1);
       setTrackingMessage('GPS location recorded successfully.');
@@ -516,6 +530,7 @@ export default function CalculatorPage() {
       const message =
         error.response?.data?.message || 'GPS update failed.';
 
+      lastSampleErrorRef.current = message;
       setTrackingMessage(message);
 
       return false;
@@ -715,7 +730,8 @@ export default function CalculatorPage() {
 
         if (!sampleSaved) {
           throw new Error(
-            'Could not save the final GPS location. Please retry.'
+            lastSampleErrorRef.current ||
+              'Could not save the final GPS location. Please retry.'
           );
         }
       } else {
