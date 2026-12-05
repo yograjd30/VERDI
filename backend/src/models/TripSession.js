@@ -72,7 +72,7 @@ const tripSessionSchema = new mongoose.Schema(
 
     status: {
       type: String,
-      enum: ['active', 'completed', 'rejected'],
+      enum: ['active', 'completed', 'rejected', 'cancelled'],
       default: 'active',
     },
 

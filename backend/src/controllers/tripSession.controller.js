@@ -581,3 +581,77 @@ exports.completeTripSession = async (req, res) => {
     await mongoSession.endSession();
   }
 };
+
+exports.getActiveTripSession = async (req, res) => {
+  try {
+    const activeSession = await TripSession.findOne({
+      userId: req.user._id,
+      status: 'active',
+    })
+      .select(
+        '_id origin destination transportMode startLocation destinationLocation samples startedAt'
+      )
+      .lean();
+
+    if (!activeSession) {
+      return res.json({ success: true, data: null });
+    }
+
+    return res.json({
+      success: true,
+      data: {
+        sessionId: activeSession._id,
+        origin: activeSession.origin,
+        destination: activeSession.destination,
+        transportMode: activeSession.transportMode,
+        startLocation: activeSession.startLocation,
+        destinationLocation: activeSession.destinationLocation,
+        samplesCount: activeSession.samples?.length || 0,
+        startedAt: activeSession.startedAt,
+      },
+    });
+  } catch (error) {
+    console.error('[TripSession] getActiveTripSession error:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Unable to check active GPS trip.',
+    });
+  }
+};
+
+exports.cancelTripSession = async (req, res) => {
+  try {
+    const { sessionId } = req.params;
+
+    if (!mongoose.Types.ObjectId.isValid(sessionId)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid trip session ID.',
+      });
+    }
+
+    const updated = await TripSession.findOneAndUpdate(
+      { _id: sessionId, userId: req.user._id, status: 'active' },
+      { status: 'cancelled' },
+      { new: true }
+    );
+
+    if (!updated) {
+      return res.status(404).json({
+        success: false,
+        message: 'No active GPS trip found to cancel.',
+      });
+    }
+
+    return res.json({
+      success: true,
+      message: 'Active GPS trip cancelled.',
+    });
+  } catch (error) {
+    console.error('[TripSession] cancelTripSession error:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Unable to cancel active GPS trip.',
+    });
+  }
+};

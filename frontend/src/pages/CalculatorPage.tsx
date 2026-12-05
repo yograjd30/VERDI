@@ -9,6 +9,7 @@ import {
   Play,
   Square,
   ShieldCheck,
+  X,
 } from 'lucide-react';
 
 import PageWrapper from '@/components/layout/PageWrapper';
@@ -74,6 +75,7 @@ export default function CalculatorPage() {
   const [isLocatingOrigin, setIsLocatingOrigin] = useState(false);
   const [isStarting, setIsStarting] = useState(false);
   const [isCompleting, setIsCompleting] = useState(false);
+  const [isCancelling, setIsCancelling] = useState(false);
 
   const [activeSessionId, setActiveSessionId] = useState<string | null>(
     null
@@ -145,6 +147,88 @@ export default function CalculatorPage() {
     } catch {
       // Ignore invalid stored data.
     }
+  }, []);
+
+  // Continuously monitor GPS location for an active trip session.
+  const startGpsWatch = (sessionId: string) => {
+    if (!navigator.geolocation) return;
+
+    if (watchIdRef.current !== null) {
+      navigator.geolocation.clearWatch(watchIdRef.current);
+      watchIdRef.current = null;
+    }
+
+    watchIdRef.current = navigator.geolocation.watchPosition(
+      (position) => {
+        const gpsPosition: GPSPosition = {
+          latitude: position.coords.latitude,
+          longitude: position.coords.longitude,
+          accuracy: position.coords.accuracy,
+          recordedAt: new Date(position.timestamp).toISOString(),
+        };
+
+        if (gpsPosition.accuracy > 500) {
+          setTrackingMessage(
+            `GPS accuracy is ${Math.round(
+              gpsPosition.accuracy
+            )} metres. Waiting for a better signal...`
+          );
+          return;
+        }
+
+        void sendLocationSample(sessionId, gpsPosition);
+      },
+      (error) => {
+        setTrackingMessage(
+          error.code === error.PERMISSION_DENIED
+            ? 'Location permission was denied. Tracking has stopped.'
+            : 'GPS signal interrupted. Check your location settings.'
+        );
+      },
+      {
+        enableHighAccuracy: true,
+        maximumAge: 0,
+        timeout: 20000,
+      }
+    );
+  };
+
+  // Restore any active GPS trip session from the backend.
+  const restoreActiveSession = async () => {
+    try {
+      const response = await api.get('/api/trips/active');
+      const active = response.data?.data;
+      if (!active?.sessionId) return false;
+
+      setActiveSessionId(active.sessionId);
+      setOrigin(active.origin || '');
+      setDestination(active.destination || '');
+      if (active.transportMode) {
+        setMode(active.transportMode as TransportMode);
+      }
+      if (active.startLocation) {
+        setOriginCoords([
+          active.startLocation.latitude,
+          active.startLocation.longitude,
+        ]);
+      }
+      if (active.destinationLocation) {
+        setDestCoords([
+          active.destinationLocation.latitude,
+          active.destinationLocation.longitude,
+        ]);
+      }
+      setSamplesRecorded(active.samplesCount || 1);
+      setTrackingMessage('Resumed active GPS trip. Tracking is active.');
+      startGpsWatch(active.sessionId);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  useEffect(() => {
+    void restoreActiveSession();
   }, []);
 
   // Convert GPS coordinates into an address.
@@ -539,40 +623,20 @@ export default function CalculatorPage() {
       });
 
       // Continuously monitor GPS location.
-      watchIdRef.current = navigator.geolocation.watchPosition(
-        (position) => {
-          const gpsPosition: GPSPosition = {
-            latitude: position.coords.latitude,
-            longitude: position.coords.longitude,
-            accuracy: position.coords.accuracy,
-            recordedAt: new Date(position.timestamp).toISOString(),
-          };
-
-          if (gpsPosition.accuracy > 500) {
-            setTrackingMessage(
-              `GPS accuracy is ${Math.round(
-                gpsPosition.accuracy
-              )} metres. Waiting for a better signal...`
-            );
-            return;
-          }
-
-          void sendLocationSample(sessionId, gpsPosition);
-        },
-        (error) => {
-          setTrackingMessage(
-            error.code === error.PERMISSION_DENIED
-              ? 'Location permission was denied. Tracking has stopped.'
-              : 'GPS signal interrupted. Check your location settings.'
-          );
-        },
-        {
-          enableHighAccuracy: true,
-          maximumAge: 0,
-          timeout: 20000,
-        }
-      );
+      startGpsWatch(sessionId);
     } catch (error: any) {
+      if (error.response?.status === 409) {
+        const restored = await restoreActiveSession();
+        if (restored) {
+          addToast({
+            type: 'info',
+            title: 'Active trip restored',
+            message: 'Complete or cancel your existing GPS trip below.',
+          });
+          return;
+        }
+      }
+
       addToast({
         type: 'error',
         title: 'Could not start trip',
@@ -585,6 +649,42 @@ export default function CalculatorPage() {
       setTrackingMessage('');
     } finally {
       setIsStarting(false);
+    }
+  };
+
+  // Cancel an active GPS-verified trip.
+  const handleCancelTracking = async () => {
+    if (!activeSessionId) return;
+
+    setIsCancelling(true);
+    try {
+      if (watchIdRef.current !== null) {
+        navigator.geolocation.clearWatch(watchIdRef.current);
+        watchIdRef.current = null;
+      }
+
+      await api.post(`/api/trips/${activeSessionId}/cancel`);
+
+      setActiveSessionId(null);
+      setSamplesRecorded(1);
+      setTrackingMessage('');
+
+      addToast({
+        type: 'success',
+        title: 'GPS trip cancelled',
+        message: 'You can now start a new GPS-verified trip.',
+      });
+    } catch (error: any) {
+      addToast({
+        type: 'error',
+        title: 'Could not cancel trip',
+        message:
+          error.response?.data?.message ||
+          error.message ||
+          'Please try again.',
+      });
+    } finally {
+      setIsCancelling(false);
     }
   };
 
@@ -665,35 +765,8 @@ export default function CalculatorPage() {
       });
 
       // Resume tracking if verification fails.
-      if (activeSessionId && navigator.geolocation) {
-        watchIdRef.current = navigator.geolocation.watchPosition(
-          (position) => {
-            const gpsPosition: GPSPosition = {
-              latitude: position.coords.latitude,
-              longitude: position.coords.longitude,
-              accuracy: position.coords.accuracy,
-              recordedAt: new Date(position.timestamp).toISOString(),
-            };
-
-            if (gpsPosition.accuracy <= 500) {
-              void sendLocationSample(activeSessionId, gpsPosition);
-            } else {
-              setTrackingMessage(
-                `GPS accuracy is ${Math.round(
-                  gpsPosition.accuracy
-                )} metres. Waiting for a better signal...`
-              );
-            }
-          },
-          () => {
-            setTrackingMessage('GPS signal interrupted.');
-          },
-          {
-            enableHighAccuracy: true,
-            maximumAge: 0,
-            timeout: 20000,
-          }
-        );
+      if (activeSessionId) {
+        startGpsWatch(activeSessionId);
       }
     } finally {
       setIsCompleting(false);
@@ -820,26 +893,49 @@ export default function CalculatorPage() {
                   )}
                 </button>
               ) : (
-                <button
-                  type="button"
-                  onClick={handleCompleteTracking}
-                  disabled={isCompleting}
-                  className="w-full h-[52px] rounded-xl font-display font-semibold text-white
-                    bg-green-600 hover:bg-green-700 disabled:opacity-60
-                    flex items-center justify-center gap-2 transition-all"
-                >
-                  {isCompleting ? (
-                    <>
-                      <Loader2 className="w-5 h-5 animate-spin" />
-                      Verifying Trip...
-                    </>
-                  ) : (
-                    <>
-                      <Square className="w-5 h-5" />
-                      Complete & Verify Trip
-                    </>
-                  )}
-                </button>
+                <div className="space-y-2.5">
+                  <button
+                    type="button"
+                    onClick={handleCompleteTracking}
+                    disabled={isCompleting || isCancelling}
+                    className="w-full h-[52px] rounded-xl font-display font-semibold text-white
+                      bg-green-600 hover:bg-green-700 disabled:opacity-60
+                      flex items-center justify-center gap-2 transition-all"
+                  >
+                    {isCompleting ? (
+                      <>
+                        <Loader2 className="w-5 h-5 animate-spin" />
+                        Verifying Trip...
+                      </>
+                    ) : (
+                      <>
+                        <Square className="w-5 h-5" />
+                        Complete & Verify Trip
+                      </>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleCancelTracking}
+                    disabled={isCompleting || isCancelling}
+                    className="w-full h-11 rounded-xl font-display font-medium text-sm text-red-500
+                      bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 disabled:opacity-60
+                      flex items-center justify-center gap-2 transition-all"
+                  >
+                    {isCancelling ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        Cancelling Trip...
+                      </>
+                    ) : (
+                      <>
+                        <X className="w-4 h-4" />
+                        Cancel Active Trip
+                      </>
+                    )}
+                  </button>
+                </div>
               )}
 
               <div className="flex items-start gap-2 text-xs text-gray-500">

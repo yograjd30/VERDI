@@ -8,6 +8,8 @@ const {
   startTripSession,
   addTripLocation,
   completeTripSession,
+  getActiveTripSession,
+  cancelTripSession,
 } = require('../controllers/tripSession.controller');
 
 const {
@@ -21,6 +23,7 @@ router.get('/', isAuthenticated, getTrips);
 router.get('/stats', isAuthenticated, getTripStats);
 
 // GPS-verified trip workflow
+router.get('/active', isAuthenticated, getActiveTripSession);
 router.post('/start', isAuthenticated, tripLimiter, startTripSession);
 
 router.post(
@@ -35,6 +38,13 @@ router.post(
   isAuthenticated,
   tripLimiter,
   completeTripSession
+);
+
+router.post(
+  '/:sessionId/cancel',
+  isAuthenticated,
+  generalLimiter,
+  cancelTripSession
 );
 
 // Block manual trip submissions.
