@@ -71,6 +71,7 @@ export default function CalculatorPage() {
   const [mode, setMode] = useState<TransportMode | null>(null);
 
   const [isSearching, setIsSearching] = useState(false);
+  const [isLocatingOrigin, setIsLocatingOrigin] = useState(false);
   const [isStarting, setIsStarting] = useState(false);
   const [isCompleting, setIsCompleting] = useState(false);
 
@@ -234,6 +235,41 @@ export default function CalculatorPage() {
         message: 'Try being more specific.',
       });
     }
+  };
+
+  // Fill starting point with the user's current geolocation.
+  const handleUseCurrentLocation = () => {
+    if (!navigator.geolocation) {
+      addToast({
+        type: 'error',
+        title: 'Location unavailable',
+        message: 'Your browser does not support geolocation.',
+      });
+      return;
+    }
+
+    setIsLocatingOrigin(true);
+    navigator.geolocation.getCurrentPosition(
+      async (position) => {
+        const { latitude, longitude } = position.coords;
+        setOriginCoords([latitude, longitude]);
+        const address = await reverseGeocode(latitude, longitude);
+        setOrigin(address);
+        setIsLocatingOrigin(false);
+      },
+      (error) => {
+        setIsLocatingOrigin(false);
+        addToast({
+          type: 'error',
+          title: 'Could not get location',
+          message:
+            error.code === error.PERMISSION_DENIED
+              ? 'Location permission was denied. Please allow location access.'
+              : 'Unable to detect your current location.',
+        });
+      },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 }
+    );
   };
 
   // Search destination.
@@ -690,7 +726,9 @@ export default function CalculatorPage() {
                 onModeChange={setMode}
                 onSearchOrigin={handleSearchOrigin}
                 onSearchDestination={handleSearchDestination}
+                onUseCurrentLocation={handleUseCurrentLocation}
                 isSearching={isSearching}
+                isLocatingOrigin={isLocatingOrigin}
               />
             </GlassCard>
 

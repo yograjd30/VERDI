@@ -1,5 +1,5 @@
 // Performance: UI-only component - controlled form inputs with 16px font-size for iOS
-import { MapPin, Search } from 'lucide-react';
+import { LocateFixed, Loader2, MapPin, Search } from 'lucide-react';
 import type { TransportMode } from '@/types';
 import ModeSelector from '@/components/ui/ModeSelector';
 
@@ -14,13 +14,15 @@ interface RouteInputFormProps {
   onModeChange: (mode: TransportMode) => void;
   onSearchOrigin?: () => void;
   onSearchDestination?: () => void;
+  onUseCurrentLocation?: () => void;
   isSearching?: boolean;
+  isLocatingOrigin?: boolean;
 }
 
 export default function RouteInputForm({
   origin, destination, distance, mode,
   onOriginChange, onDestinationChange, onDistanceChange, onModeChange,
-  onSearchOrigin, onSearchDestination, isSearching
+  onSearchOrigin, onSearchDestination, onUseCurrentLocation, isSearching, isLocatingOrigin
 }: RouteInputFormProps) {
   return (
     <div className="space-y-5">
@@ -52,6 +54,26 @@ export default function RouteInputForm({
               </button>
             )}
           </div>
+          {onUseCurrentLocation && (
+            <button
+              type="button"
+              onClick={onUseCurrentLocation}
+              disabled={isLocatingOrigin}
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-verdi-accent hover:underline disabled:opacity-60"
+            >
+              {isLocatingOrigin ? (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  Detecting current location...
+                </>
+              ) : (
+                <>
+                  <LocateFixed className="w-3.5 h-3.5" />
+                  Use current location
+                </>
+              )}
+            </button>
+          )}
           <div className="relative flex items-center">
             <MapPin className="absolute left-3 w-4 h-4 text-verdi-accent" />
             <input
