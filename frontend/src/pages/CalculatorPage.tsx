@@ -302,7 +302,7 @@ export default function CalculatorPage() {
             new Error(
               `Your device reported GPS accuracy of ${Math.round(
                 bestPosition.accuracy
-              )} metres. VERDI requires 100 metres or better. Try using a device with GPS support.`
+              )} metres. VERDI requires 500 metres or better. Try using a device with GPS support.`
             )
           );
         } else {
@@ -337,7 +337,7 @@ export default function CalculatorPage() {
             )} metres.`
           );
 
-          if (current.accuracy <= 100) {
+          if (current.accuracy <= 500) {
             finish(current);
           }
         },
@@ -512,7 +512,7 @@ export default function CalculatorPage() {
             recordedAt: new Date(position.timestamp).toISOString(),
           };
 
-          if (gpsPosition.accuracy > 100) {
+          if (gpsPosition.accuracy > 500) {
             setTrackingMessage(
               `GPS accuracy is ${Math.round(
                 gpsPosition.accuracy
@@ -639,7 +639,7 @@ export default function CalculatorPage() {
               recordedAt: new Date(position.timestamp).toISOString(),
             };
 
-            if (gpsPosition.accuracy <= 100) {
+            if (gpsPosition.accuracy <= 500) {
               void sendLocationSample(activeSessionId, gpsPosition);
             } else {
               setTrackingMessage(

@@ -9,7 +9,7 @@ const { calculateCarbon, calculateSaved } = require('../utils/carbon');
 const { calculateCreditsEarned } = require('../utils/credits');
 
 const ARRIVAL_RADIUS_METERS = 150;
-const MAX_GPS_ACCURACY_METERS = 100;
+const MAX_GPS_ACCURACY_METERS = 500;
 const MIN_TRIP_DURATION_SECONDS = 30;
 const MIN_LOCATION_SAMPLES = 3;
 const MAX_LOCATION_SAMPLES = 1000;
