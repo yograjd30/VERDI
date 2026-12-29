@@ -1,3 +1,4 @@
+const { randomInt } = require('node:crypto');
 // Performance: Pure computation - no I/O. Credit calculation from carbon savings.
 
 const CREDITS_PER_GRAM_SAVED = 0.1; // 1 credit per 10g saved
@@ -20,7 +21,7 @@ function generateVoucherCode() {
   const prefix = 'VERDI';
   const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
   const segment = (len) =>
-    Array.from({ length: len }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
+    Array.from({ length: len }, () => chars[randomInt(chars.length)]).join('');
   return `${prefix}-${segment(4)}-${segment(4)}`;
 }
 

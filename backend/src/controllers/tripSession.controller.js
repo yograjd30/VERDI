@@ -32,12 +32,16 @@ const MAX_SPEED_KMH = {
   electric_car: 160,
 };
 
+function isNumeric(value) {
+  return typeof value === "number" && Number.isFinite(value);
+}
+
 function isValidLocation(location) {
   return (
     location &&
-    Number.isFinite(Number(location.latitude)) &&
-    Number.isFinite(Number(location.longitude)) &&
-    Number.isFinite(Number(location.accuracy)) &&
+    isNumeric(location.latitude) &&
+    isNumeric(location.longitude) &&
+    isNumeric(location.accuracy) &&
     Number(location.latitude) >= -90 &&
     Number(location.latitude) <= 90 &&
     Number(location.longitude) >= -180 &&
@@ -149,8 +153,8 @@ exports.startTripSession = async (req, res) => {
 
     if (
       !destinationLocation ||
-      !Number.isFinite(Number(destinationLocation.latitude)) ||
-      !Number.isFinite(Number(destinationLocation.longitude)) ||
+      !isNumeric(destinationLocation.latitude) ||
+      !isNumeric(destinationLocation.longitude) ||
       Number(destinationLocation.latitude) < -90 ||
       Number(destinationLocation.latitude) > 90 ||
       Number(destinationLocation.longitude) < -180 ||
