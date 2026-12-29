@@ -18,8 +18,11 @@ const CAR_BASELINE = 170;
  * @returns {number} Grams of CO2 emitted
  */
 function calculateCarbon(distanceKm, mode) {
+  if (!Number.isFinite(distanceKm) || distanceKm < 0) {
+    throw new Error("Distance must be a non-negative finite number");
+  }
   const factor = EMISSION_FACTORS[mode];
-  if (factor === undefined) {
+  if (!Object.hasOwn(EMISSION_FACTORS, mode)) {
     throw new Error(`Unknown transport mode: ${mode}`);
   }
   return Math.round(distanceKm * factor);
@@ -33,7 +36,8 @@ function calculateCarbon(distanceKm, mode) {
  */
 function calculateSaved(distanceKm, mode) {
   const carEmission = distanceKm * CAR_BASELINE;
-  const actualEmission = distanceKm * (EMISSION_FACTORS[mode] || 0);
+  calculateCarbon(distanceKm, mode); // Validate the inputs consistently.
+  const actualEmission = distanceKm * EMISSION_FACTORS[mode];
   return Math.round(Math.max(0, carEmission - actualEmission));
 }
 

@@ -12,6 +12,7 @@ const morgan = require('morgan');
 const { connectDB } = require('./lib/db');
 const User = require('./models/User');
 const { startExpiryLoop } = require('./utils/expireVouchers');
+const { originPolicy } = require('./utils/originPolicy');
 
 const authRoutes = require('./routes/auth.routes');
 const userRoutes = require('./routes/user.routes');
@@ -34,16 +35,7 @@ const allowedOrigin = process.env.FRONTEND_URL ? process.env.FRONTEND_URL.replac
 // CORS - strictly frontend origin only but handle trailing slash typos
 app.use(
   cors({
-    origin: function (origin, callback) {
-      if (!origin || origin === allowedOrigin || origin === `${allowedOrigin}/`) {
-        callback(null, true);
-      } else {
-        console.warn(`[CORS Blocked] Origin: ${origin}`);
-        // To prevent complete lockouts during testing, we temporarily allow it but log a warning.
-        // In strict prod, you would do callback(new Error('CORS blocked'))
-        callback(null, true);
-      }
-    },
+    origin: originPolicy(allowedOrigin),
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   })
@@ -86,6 +78,7 @@ passport.use(
       clientID: process.env.GOOGLE_CLIENT_ID,
       clientSecret: process.env.GOOGLE_CLIENT_SECRET,
       callbackURL: process.env.GOOGLE_CALLBACK_URL,
+      state: true,
     },
     async (accessToken, refreshToken, profile, done) => {
       try {
